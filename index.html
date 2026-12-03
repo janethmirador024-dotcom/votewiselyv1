@@ -226,6 +226,13 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
 /* name combo */
 .list div.voted{color:#9a8a97;cursor:not-allowed;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .list div.voted:hover{background:none}
+.rankbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-6px 0 18px;padding:10px 14px;background:#fff7e6;border:1px solid #ecd4a4;border-radius:12px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:5}
+.rankbar:empty{display:none}
+.rk-count{font-weight:600;color:var(--wine)}
+.rk-count.ok{color:#1b5a37}
+.rk-reset{background:none;border:0;color:var(--crimson);font:inherit;font-weight:600;cursor:pointer;min-height:40px;padding:0 8px}
+.check{font-family:var(--serif);font-size:1.3rem;line-height:1}
+.list div.custom{color:var(--crimson);font-weight:600;border-top:1px dashed var(--line);margin-top:4px}
 .list div.voted i{font-style:normal;font-size:.76rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:#e8f6ee;color:#1b5a37;border-radius:999px;padding:3px 9px;white-space:nowrap}
 .picked{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;background:#fff7e6;border:1px solid #ecd4a4;border-radius:10px;padding:10px 14px;color:var(--wine);font-weight:600}
 .picked button{background:none;border:0;color:var(--crimson);font:inherit;cursor:pointer;font-weight:500}
@@ -312,25 +319,26 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
   <header class="hero">
     <svg class="star" viewBox="0 0 120 120" aria-hidden="true"><polygon points="60.0,8.0 68.0,40.6 96.8,23.2 79.4,52.0 112.0,60.0 79.4,68.0 96.8,96.8 68.0,79.4 60.0,112.0 52.0,79.4 23.2,96.8 40.6,68.0 8.0,60.0 40.6,52.0 23.2,23.2 52.0,40.6" fill="url(#gold-g)"/><circle cx="60" cy="60" r="9" fill="#fff6e0"/><circle cx="60" cy="60" r="4" fill="#e9a23b"/></svg>
     <h1 id="h-title">Which parol is the <em>most beautiful?</em></h1>
-    <p id="h-sub">Pick your favorite, type your full name, and submit your vote. You can only vote once.</p>
+    <p id="h-sub">I-rank ang top 5 mong parol, i-type ang pangalan mo, at i-submit. Isang beses lang puwedeng bumoto.</p>
     <div class="rule"><i></i></div>
   </header>
 
   <div id="vote-form">
     <section class="step">
-      <div class="step-h"><span class="n">1</span><div><h2>Choose a parol</h2><p>Tap the picture of your favorite.</p></div></div>
-      <div class="grid" id="parols" role="radiogroup" aria-label="Parols"></div>
+      <div class="step-h"><span class="n">1</span><div><h2>Rank your top 5</h2><p>Tap in order: una mong tap = <b>#1</b> (pinakamaganda), tapos #2, #3… hanggang #5. Tap ulit para tanggalin.</p></div></div>
+      <div class="rankbar" id="rankbar"></div>
+      <div class="grid" id="parols" role="group" aria-label="Parols"></div>
     </section>
     <section class="step">
-      <div class="step-h"><span class="n">2</span><div><h2>Who are you?</h2><p>Search for your name and choose it from the list.</p></div></div>
+      <div class="step-h"><span class="n">2</span><div><h2>Who are you?</h2><p>Search for your name and choose it. Wala sa list? I-type lang ang buong pangalan mo.</p></div></div>
       <div class="panel">
         <label for="voter">Find your name</label>
         <div class="combo">
-          <input type="text" id="voter" autocomplete="off" placeholder="Type your name, or tap to see the list" role="combobox" aria-expanded="false" aria-controls="emp-list">
+          <input type="text" id="voter" autocomplete="off" placeholder="Type your full name, or tap to see the list" role="combobox" aria-expanded="false" aria-controls="emp-list">
           <div class="list" id="emp-list" role="listbox"></div>
         </div>
         <div id="picked"></div>
-        <p class="hint">Can’t find your name? Ask the admin.</p>
+        <p class="hint">Wala ang pangalan mo? I-type ang buong pangalan mo at piliin ang “Use …”.</p>
         <button class="btn" id="submit" disabled>Submit vote</button>
         <div id="vote-msg"></div>
         <p class="small notice">One vote per person. The time of your vote and the device and IP address you used are recorded to prevent duplicate votes. Only the admin can see this, and the vote count stays hidden until the results are announced.</p>
@@ -487,8 +495,16 @@ function route() {
 addEventListener("hashchange", route);
 
 /* ======================== VOTING ======================== */
-let parols = [], employees = [], selParol = null, selEmp = null, pubPoll = null;
+let parols = [], employees = [], selRank = [], selEmp = null, pubPoll = null;
 const votedHere = () => LS.get("parol_voted") === "1";
+const RANK_MAX = 5;
+const rankOf = v => Array.isArray(v.ranking) && v.ranking.length ? v.ranking : (v.parol_id ? [v.parol_id] : []);
+function tally(plist, votes) {
+  const t = Object.fromEntries(plist.map(p => [p.id, { first: 0, second: 0, points: 0 }]));
+  votes.forEach(v => rankOf(v).slice(0, RANK_MAX).forEach((id, i) => { const x = t[id]; if (!x) return; if (i === 0) x.first++; if (i === 1) x.second++; x.points += RANK_MAX - i; }));
+  return t;
+}
+const byTally = t => (a, b) => (t[b.id].first - t[a.id].first) || (t[b.id].points - t[a.id].points) || (t[b.id].second - t[a.id].second) || a.name.localeCompare(b.name);
 const normName = n => n.trim().replace(/\s+/g, " ").toLowerCase();
 
 async function initVote() {
@@ -513,21 +529,47 @@ function watchPublic() {
     try { const s = (await api("settings?select=results_public&id=eq.1"))[0]; if (s && s.results_public) showPublic(); } catch {}
   }, 8000);
 }
+const rankK = () => Math.min(RANK_MAX, parols.length);
+function paintRanks() {
+  const box = $("#parols"), bar = $("#rankbar"), k = rankK();
+  box.classList.toggle("has-pick", selRank.length > 0);
+  $$(".parol", box).forEach(b => {
+    const i = selRank.indexOf(b.dataset.id);
+    b.setAttribute("aria-checked", String(i >= 0)); $(".check", b).textContent = i >= 0 ? String(i + 1) : "✓";
+  });
+  bar.replaceChildren();
+  if (!k) return;
+  const done = selRank.length === k;
+  bar.append(el("span", { className: "rk-count" + (done ? " ok" : ""), textContent: done ? "✓ Kumpleto na ang ranking mo" : "Napili: " + selRank.length + " / " + k }));
+  if (selRank.length) {
+    const r = el("button", { type: "button", className: "rk-reset", textContent: "Reset" });
+    r.onclick = () => { selRank = []; paintRanks(); updateBtn(); };
+    bar.append(r);
+  }
+  updateBtn();
+}
 function renderParols() {
-  const box = $("#parols"); box.replaceChildren(); selParol = null;
+  const box = $("#parols"); box.replaceChildren(); selRank = [];
   if (!parols.length) { box.append(el("p", { className: "empty", textContent: "No parols yet. Please check back soon." })); return; }
   parols.forEach(p => {
     const wrap = el("div", { className: "pw" });
-    const b = el("button", { className: "parol", type: "button" });
+    const b = el("button", { className: "parol", type: "button" }); b.dataset.id = p.id;
     b.setAttribute("role", "radio"); b.setAttribute("aria-checked", "false");
     b.append(el("div", { className: "frame" }, el("img", { src: p.image, alt: p.name, loading: "lazy" }), el("span", { className: "check", textContent: "✓" })),
              el("div", { className: "cap" }, el("b", { textContent: p.name })));
-    b.onclick = () => { selParol = p.id; box.classList.add("has-pick"); $$(".parol", box).forEach(x => x.setAttribute("aria-checked", String(x === b))); updateBtn(); };
+    b.onclick = () => {
+      const i = selRank.indexOf(p.id);
+      if (i >= 0) selRank.splice(i, 1);
+      else if (selRank.length < rankK()) selRank.push(p.id);
+      else { show($("#vote-msg"), "Kumpleto na ang " + rankK() + " mo. Tap ang isang napili para tanggalin muna.", "err"); return; }
+      $("#vote-msg").replaceChildren(); paintRanks();
+    };
     const z = el("button", { className: "zoom", type: "button", textContent: "⤢" });
     z.setAttribute("aria-label", "View " + p.name + " larger");
     z.onclick = e => { e.stopPropagation(); lightbox(p); };
     wrap.append(b, z); box.append(wrap);
   });
+  paintRanks();
 }
 function lightbox(p) {
   const lb = el("div", { className: "lightbox" });
@@ -538,7 +580,7 @@ function lightbox(p) {
   lb.append(x, el("figure", {}, el("img", { src: p.image, alt: p.name }), el("figcaption", { textContent: p.name })));
   addEventListener("keydown", onKey); document.body.append(lb); x.focus();
 }
-function updateBtn() { $("#submit").disabled = !(selParol && selEmp); }
+function updateBtn() { const k = rankK(); $("#submit").disabled = !(k && selRank.length === k && selEmp); }
 const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 async function refreshEmployees() { try { employees = await api("rpc/get_employees", { method: "POST", body: {} }); } catch {} }
 function setupCombo() {
@@ -555,13 +597,19 @@ function setupCombo() {
   function render() {
     const q = fold(inp.value); list.replaceChildren();
     shown = employees.filter(e => !q || fold(e.name).includes(q)).slice(0, 60);
-    if (!shown.length) list.append(el("div", { className: "none", textContent: "No match. Ask the admin to add your name." }));
+    const typed = inp.value.trim().replace(/\s+/g, " ");
+    if (!shown.length) list.append(el("div", { className: "none", textContent: typed ? "Wala sa listahan ang pangalan mo? Puwede mo pa ring gamitin ang tinype mo." : "No names yet. Type your full name." }));
     shown.forEach((e, i) => {
       const d = el("div", { className: e.voted ? "voted" : "", textContent: e.name });
       if (e.voted) d.append(el("i", { textContent: "Already voted" }));
       d.onmousedown = ev => { ev.preventDefault(); choose(e); };
       list.append(d);
     });
+    if (typed.length >= 2 && !employees.some(e => fold(e.name) === fold(typed))) {
+      const c = el("div", { className: "custom", textContent: "Use “" + typed + "” (not on the list)" });
+      c.onmousedown = ev => { ev.preventDefault(); choose({ id: null, name: typed, custom: true }); };
+      list.append(c);
+    }
     list.classList.add("open"); inp.setAttribute("aria-expanded", "true");
   }
   inp.addEventListener("focus", async () => { await refreshEmployees(); render(); });
@@ -572,15 +620,20 @@ function setupCombo() {
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); act = Math.max(0, Math.min(items.length - 1, act + (ev.key === "ArrowDown" ? 1 : -1))); items.forEach((c, i) => c.classList.toggle("act", i === act)); }
     else if (ev.key === "Enter" && act >= 0 && shown[act]) { ev.preventDefault(); choose(shown[act]); }
     else if (ev.key === "Escape") close();
+    else if (ev.key === "Enter") {
+      ev.preventDefault(); const c = list.querySelector(".custom"); if (c) c.onmousedown({ preventDefault() {} });
+    }
   });
 }
 
 $("#submit").onclick = async () => {
   const btn = $("#submit");
-  if (!selParol || !selEmp) return;
+  if (!selEmp || !rankK() || selRank.length !== rankK()) return;
   btn.disabled = true; btn.textContent = "Submitting…";
   try {
-    await api("votes", { method: "POST", prefer: "return=minimal", body: { parol_id: selParol, employee_id: selEmp.id, device_id: LS.get("parol_device") || null } });
+    await api("votes", { method: "POST", prefer: "return=minimal", body: selEmp.custom
+        ? { parol_id: selRank[0], ranking: selRank, employee_id: null, voter_name: selEmp.name.slice(0, 80), device_id: LS.get("parol_device") || null }
+        : { parol_id: selRank[0], ranking: selRank, employee_id: selEmp.id, device_id: LS.get("parol_device") || null } });
     showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
     btn.textContent = "Submit vote";
@@ -596,24 +649,28 @@ if (!LS.get("parol_device")) LS.set("parol_device", (crypto.randomUUID ? crypto.
 async function showPublic() {
   clearInterval(pubPoll);
   let rows, list;
-  try { [rows, list] = await Promise.all([api("rpc/get_results", { method: "POST", body: {} }), api("parols?select=id,name,image")]); } catch (e) { return fatal(e); }
+  try {
+    const getRows = async () => { try { return await api("rpc/get_results_ranked", { method: "POST", body: {} }); } catch (e) { return await api("rpc/get_results", { method: "POST", body: {} }); } };
+    [rows, list] = await Promise.all([getRows(), api("parols?select=id,name,image")]);
+  } catch (e) { return fatal(e); }
   $("#vote-form").classList.add("hidden"); $("#vote-done").classList.add("hidden"); $("#results-public").classList.remove("hidden");
   $("#h-title").innerHTML = "The <em>results</em> are in"; $("#h-sub").textContent = "Thank you to everyone who voted. Here are the most beautiful parols.";
-  const cnt = Object.fromEntries(rows.map(r => [r.parol_id, Number(r.total)]));
-  const sorted = list.map(p => ({ ...p, n: cnt[p.id] || 0 })).sort((a, b) => b.n - a.n);
+  const cnt = Object.fromEntries(rows.map(r => [r.parol_id, { n: Number(r.first_votes ?? r.total ?? 0), s: Number(r.second_votes || 0), pts: r.points == null ? null : Number(r.points) }]));
+  const sorted = list.map(p => { const c = cnt[p.id] || { n: 0, s: 0, pts: null }; return { ...p, n: c.n, s: c.s, pts: c.pts }; })
+    .sort((a, b) => (b.n - a.n) || ((b.pts || 0) - (a.pts || 0)) || (b.s - a.s) || a.name.localeCompare(b.name));
   const total = sorted.reduce((s, p) => s + p.n, 0), max = Math.max(1, ...sorted.map(p => p.n));
   const box = $("#podium"); box.replaceChildren();
   sorted.forEach((p, i) => {
     const first = i === 0 && p.n > 0;
     const info = el("div", {});
     if (first) info.append(el("div", { className: "crown", textContent: "★ Winner" }));
-    const pts = el("div", { className: "pts" }, el("b", { textContent: String(p.n) }), p.n === 1 ? "vote" : "votes");
+    const pts = el("div", { className: "pts" }, el("b", { textContent: String(p.n) }), p.n === 1 ? "first-place vote" : "first-place votes", p.pts == null ? "" : " · " + p.pts + " pts");
     const fill = el("div", { className: "fill" }); fill.style.width = "0%";
     info.append(el("h3", { textContent: p.name }), el("div", { className: "track" }, fill), pts);
     box.append(el("div", { className: "res" + (first ? " first" : "") }, el("div", { className: "rank", textContent: String(i + 1) }), el("img", { src: p.image, alt: p.name }), info));
     setTimeout(() => fill.style.width = Math.round(p.n / max * 100) + "%", 80 + i * 90);
   });
-  $("#res-total").textContent = total + " total " + (total === 1 ? "vote" : "votes");
+  $("#res-total").textContent = total + " total " + (total === 1 ? "voter" : "voters") + " · panalo ang may pinakamaraming #1; kung tabla, ang mas mataas na total points (#1 = 5 … #5 = 1)";
 }
 
 /* ======================== ADMIN ======================== */
@@ -660,7 +717,8 @@ let imgCache = {}, imgBusy = false;
 async function loadAdmin() {
   const [p, v, s, em, adm] = await Promise.all([
     api("parols?select=id,name,sort&order=sort.asc,created_at.asc", { admin: true }),
-    api("votes?select=id,parol_id,voter_name,employee_id,created_at,ip,user_agent,device_id&order=created_at.desc", { admin: true }),
+    api("votes?select=id,parol_id,ranking,voter_name,employee_id,created_at,ip,user_agent,device_id&order=created_at.desc", { admin: true })
+      .catch(() => api("votes?select=id,parol_id,voter_name,employee_id,created_at,ip,user_agent,device_id&order=created_at.desc", { admin: true })),
     api("settings?select=results_public&id=eq.1", { admin: true }),
     api("employees?select=id,name&order=name.asc", { admin: true }),
     api("rpc/is_admin", { method: "POST", body: {}, admin: true })
@@ -689,8 +747,9 @@ function renderAdmin() {
   $("#pub-btn").classList.toggle("ghost", isPublic);
 
   const byId = id => aParols.find(p => p.id === id) || { name: "(deleted)", image: "" };
-  const counts = Object.fromEntries(aParols.map(p => [p.id, 0])); aVotes.forEach(v => { if (v.parol_id in counts) counts[v.parol_id]++; });
-  const sorted = [...aParols].sort((a, b) => counts[b.id] - counts[a.id]), max = Math.max(1, ...Object.values(counts));
+  const T = tally(aParols, aVotes), counts = Object.fromEntries(aParols.map(p => [p.id, T[p.id].first]));
+  const sorted = [...aParols].sort(byTally(T)), max = Math.max(1, ...Object.values(counts));
+  const orderText = v => rankOf(v).map((id, i) => (i + 1) + ". " + byId(id).name).join("  ·  ");
   $("#k-total").textContent = String(aVotes.length); $("#k-parols").textContent = String(aParols.length);
   const top = sorted[0], hasLead = top && counts[top.id] > 0;
   $("#k-lead").textContent = hasLead ? top.name : "—";
@@ -698,14 +757,14 @@ function renderAdmin() {
   if (hasLead) {
     lb.append(el("div", { className: "lead" }, el("img", { src: top.image, alt: top.name }),
       el("div", {}, el("div", { className: "crown", textContent: "★ Leading" }), el("h3", { textContent: top.name }),
-        el("p", { textContent: counts[top.id] + (counts[top.id] === 1 ? " vote" : " votes") + " · " + Math.round(counts[top.id] / aVotes.length * 100) + "% of all votes" }))));
+        el("p", { textContent: counts[top.id] + (counts[top.id] === 1 ? " first-place vote" : " first-place votes") + " · " + T[top.id].points + " pts · " + Math.round(counts[top.id] / aVotes.length * 100) + "% ng lahat ng #1" }))));
   }
   renderRoster();
   const bars = $("#bars"); bars.replaceChildren();
   if (!sorted.length) bars.append(el("p", { className: "empty", textContent: "No parols yet." }));
   sorted.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(counts[p.id] / max * 100) + "%";
     bars.append(el("div", { className: "rank-row" }, el("div", { className: "r", textContent: String(i + 1) }), el("img", { src: p.image, alt: "" }),
-      el("div", {}, el("div", { className: "nm", textContent: p.name }), el("div", { className: "track" }, f)), el("b", { textContent: String(counts[p.id]) }))); });
+      el("div", {}, el("div", { className: "nm", textContent: p.name + " · " + T[p.id].points + " pts" }), el("div", { className: "track" }, f)), el("b", { textContent: String(counts[p.id]) }))); });
 
   const tb = $("#vote-rows"); tb.replaceChildren();
   if (!aVotes.length) tb.append(el("tr", {}, el("td", { colSpan: 6, textContent: "No votes yet." })));
@@ -719,7 +778,7 @@ function renderAdmin() {
     tr.append(
       mk("Time", t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }), el("span", { className: "sub", textContent: t.toLocaleTimeString() })),
       mk("Name", el("span", { className: "who", textContent: v.voter_name })),
-      mk("Voted for", el("span", { className: "pp" }, p.image ? el("img", { src: p.image, alt: "" }) : "", p.name)),
+      mk("Ranking", el("span", {}, el("span", { className: "pp" }, p.image ? el("img", { src: p.image, alt: "" }) : "", "#1 " + p.name), rankOf(v).length > 1 ? el("span", { className: "sub", textContent: orderText(v) }) : "")),
       mk("Phone / device", dev, el("span", { className: "sub", textContent: v.device_id ? "ID " + v.device_id.slice(0, 8) : "" })),
       mk("IP address", v.ip || "—"),
       mk("", del)); tb.append(tr);
@@ -845,8 +904,9 @@ async function exportExcel(btn) {
     const now = new Date();
     const stamp = now.toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
 
-    const counts = Object.fromEntries(aParols.map(p => [p.id, 0])); aVotes.forEach(v => { if (v.parol_id in counts) counts[v.parol_id]++; });
-    const total = aVotes.length, ranked = [...aParols].sort((a, b) => counts[b.id] - counts[a.id]);
+    const T = tally(aParols, aVotes), counts = Object.fromEntries(aParols.map(p => [p.id, T[p.id].first]));
+    const total = aVotes.length, ranked = [...aParols].sort(byTally(T));
+    const orderStr = v => rankOf(v).map((id, i) => (i + 1) + ". " + ((aParols.find(p => p.id === id) || { name: "(deleted)" }).name)).join(" | ");
     const votedIds = new Set(aVotes.map(v => v.employee_id).filter(Boolean));
     const pend = aEmps.filter(e => !votedIds.has(e.id));
 
@@ -879,11 +939,11 @@ async function exportExcel(btn) {
     kpi(4, "Total votes", total);
     kpi(5, "People who voted", aEmps.length ? done(aEmps, votedIds) + " of " + aEmps.length + "  (" + Math.round(done(aEmps, votedIds) / aEmps.length * 100) + "%)" : String(total));
     kpi(6, "Results shown to voters", isPublic ? "Yes" : "Not yet");
-    head(r, 8, ["Rank", "Picture", "Parol", "Votes", "Share"]);
+    head(r, 8, ["Rank", "Picture", "Parol", "1st place votes", "Points"]);
     ranked.forEach((p, i) => {
       const row = 9 + i, first = i === 0 && counts[p.id] > 0, rw = r.getRow(row); rw.height = 76;
-      r.getCell(row, 1).value = i + 1; r.getCell(row, 3).value = p.name; r.getCell(row, 4).value = counts[p.id]; r.getCell(row, 5).value = total ? counts[p.id] / total : 0;
-      r.getCell(row, 5).numFmt = "0%";
+      r.getCell(row, 1).value = i + 1; r.getCell(row, 3).value = p.name; r.getCell(row, 4).value = counts[p.id]; r.getCell(row, 5).value = T[p.id].points;
+      r.getCell(row, 5).numFmt = "0";
       for (let c = 1; c <= 5; c++) { const x = r.getCell(row, c);
         x.border = box; x.alignment = { vertical: "middle", horizontal: c === 3 ? "left" : "center", indent: c === 3 ? 1 : 0, wrapText: true };
         x.font = { name: "Calibri", size: 12, color: { argb: "FF2B1320" } };
@@ -898,19 +958,19 @@ async function exportExcel(btn) {
       }
     });
     const tr = 9 + ranked.length;
-    r.mergeCells(tr, 1, tr, 3); r.getCell(tr, 1).value = "TOTAL"; r.getCell(tr, 4).value = total; r.getCell(tr, 5).value = total ? 1 : 0; r.getCell(tr, 5).numFmt = "0%";
+    r.mergeCells(tr, 1, tr, 3); r.getCell(tr, 1).value = "TOTAL"; r.getCell(tr, 4).value = total; r.getCell(tr, 5).value = ranked.reduce((a, p) => a + T[p.id].points, 0); r.getCell(tr, 5).numFmt = "0";
     for (let c = 1; c <= 5; c++) { const x = r.getCell(tr, c); x.font = { name: "Calibri", bold: true, size: 12, color: { argb: WINE } }; x.alignment = { horizontal: c === 1 ? "right" : "center", vertical: "middle" }; x.border = { top: { style: "medium", color: { argb: GOLD } }, bottom: edge }; }
     r.getRow(tr).height = 26;
 
     /* ---- Sheet 2: Who voted ---- */
     const v = wb.addWorksheet("Who voted", { properties: { tabColor: { argb: GOLD } }, views: [{ state: "frozen", ySplit: 4, showGridLines: false }] });
-    v.columns = [{ width: 7 }, { width: 30 }, { width: 28 }, { width: 16 }, { width: 13 }, { width: 24 }, { width: 18 }, { width: 14 }];
+    v.columns = [{ width: 7 }, { width: 30 }, { width: 70 }, { width: 16 }, { width: 13 }, { width: 24 }, { width: 18 }, { width: 14 }];
     title(v, "Parol Awards · Who voted (" + total + ")", 8);
-    head(v, 4, ["No.", "Name", "Voted for", "Date", "Time", "Phone / device", "IP address", "Device ID"]);
+    head(v, 4, ["No.", "Name", "Ranking (1st → last)", "Date", "Time", "Phone / device", "IP address", "Device ID"]);
     const pname = id => (aParols.find(p => p.id === id) || { name: "(deleted)" }).name;
     [...aVotes].reverse().forEach((x, i) => {
       const row = 5 + i, t = new Date(x.created_at);
-      const vals = [i + 1, x.voter_name || "", pname(x.parol_id), t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }), t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), deviceLabel(x.user_agent), x.ip || "", x.device_id ? x.device_id.slice(0, 8) : ""];
+      const vals = [i + 1, x.voter_name || "", orderStr(x), t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }), t.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), deviceLabel(x.user_agent), x.ip || "", x.device_id ? x.device_id.slice(0, 8) : ""];
       vals.forEach((val, c) => { const cell = v.getCell(row, c + 1); cell.value = val; cell.border = box;
         cell.font = { name: "Calibri", size: 11, bold: c === 1, color: { argb: c === 1 ? WINE : "FF2B1320" } };
         cell.alignment = { vertical: "middle", horizontal: c === 0 || c >= 3 ? "center" : "left", indent: c === 1 || c === 2 ? 1 : 0 };
