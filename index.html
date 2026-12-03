@@ -226,6 +226,11 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
 /* name combo */
 .list div.voted{color:#9a8a97;cursor:not-allowed;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .list div.voted:hover{background:none}
+.addrow{display:flex;gap:10px;margin:0 0 16px}
+.addrow input{flex:1;min-width:0;min-height:44px;padding:8px 14px;font-size:16px;border-radius:999px}
+.addrow .btn{white-space:nowrap}
+.person .rm{margin-left:auto;flex:none;width:34px;height:34px;border-radius:50%;border:1px solid #e4c7cc;background:#fff;color:var(--crimson);font-size:1.25rem;line-height:1;cursor:pointer}
+.person .rm:hover{background:#fbe9ec}
 .rankbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-6px 0 18px;padding:10px 14px;background:#fff7e6;border:1px solid #ecd4a4;border-radius:12px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:5}
 .rankbar:empty{display:none}
 .rk-count{font-weight:600;color:var(--wine)}
@@ -406,11 +411,16 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
           <div class="seg"><button type="button" data-seg="pend" aria-pressed="true" id="seg-pend">Not yet voted</button><button type="button" data-seg="done" aria-pressed="false" id="seg-done">Voted</button></div>
           <input type="text" id="pend-q" placeholder="Search a name" autocomplete="off">
         </div>
+        <div class="addrow">
+          <input type="text" id="q-add" placeholder="Magdagdag ng pangalan (buong pangalan)" autocomplete="off" maxlength="80">
+          <button type="button" class="btn sm" id="q-add-btn">+ Add</button>
+        </div>
+        <div id="q-msg"></div>
         <div class="roster" id="pend"></div>
       </div>
       <div class="card">
         <h3>Who voted</h3>
-        <div class="scroll"><table><thead><tr><th>Time</th><th>Name</th><th>Voted for</th><th>Phone / device</th><th>IP address</th><th></th></tr></thead><tbody id="vote-rows"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>Time</th><th>Name</th><th>Ranking</th><th>Phone / device</th><th>IP address</th><th></th></tr></thead><tbody id="vote-rows"></tbody></table></div>
         <div class="toolbar"><button class="btn sm ghost" id="refresh">Refresh</button><button class="btn sm ghost xl-btn" type="button">Export to Excel</button></div>
       </div>
     </section>
@@ -687,7 +697,7 @@ function initAdmin() {
       $$("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== b.dataset.tab));
     });
     $("#refresh").onclick = loadAdmin; $$(".xl-btn").forEach(b => b.onclick = () => exportExcel(b));
-    $("#p-add").onclick = addParol; $("#seed-btn").onclick = seed; $("#pub-btn").onclick = togglePublic; $("#reset-btn").onclick = resetVotes; $("#seg-pend").onclick = () => { rosterSeg = "pend"; renderRoster(); }; $("#seg-done").onclick = () => { rosterSeg = "done"; renderRoster(); }; $("#pend-q").oninput = renderRoster; $("#e-add").onclick = addEmps;
+    $("#p-add").onclick = addParol; $("#seed-btn").onclick = seed; $("#pub-btn").onclick = togglePublic; $("#reset-btn").onclick = resetVotes; $("#seg-pend").onclick = () => { rosterSeg = "pend"; renderRoster(); }; $("#seg-done").onclick = () => { rosterSeg = "done"; renderRoster(); }; $("#pend-q").oninput = renderRoster; $("#q-add-btn").onclick = quickAdd; $("#q-add").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); quickAdd(); } }); $("#e-add").onclick = addEmps;
   }
   const saved = ST.get("parol_token");
   if (saved && !token) { token = saved; enter(true); }
@@ -839,7 +849,24 @@ function renderRoster() {
   const box = $("#pend"); box.replaceChildren();
   if (!aEmps.length) box.append(el("p", { className: "small", textContent: "No names yet. Add them in Settings." }));
   else if (!list.length) box.append(el("p", { className: "small", textContent: q ? "No match." : rosterSeg === "pend" ? "Everyone has voted. 🎉" : "No one has voted yet." }));
-  list.forEach(e => box.append(el("div", { className: "person" + (rosterSeg === "done" ? " ok" : "") }, el("span", { className: "av", textContent: initials(e.name) }), el("div", { className: "nm" }, e.name, el("span", { className: "st", textContent: rosterSeg === "done" ? "✓ Voted" : "Waiting for vote" })))));
+  list.forEach(e => box.append(el("div", { className: "person" + (rosterSeg === "done" ? " ok" : "") }, el("span", { className: "av", textContent: initials(e.name) }), el("div", { className: "nm" }, e.name, el("span", { className: "st", textContent: rosterSeg === "done" ? "✓ Voted" : "Waiting for vote" })), removeBtn(e))));
+}
+function removeBtn(e) {
+  const x = el("button", { type: "button", className: "rm", textContent: "×" }); x.setAttribute("aria-label", "Remove " + e.name);
+  x.onclick = async () => {
+    if (!await ask({ title: "Remove “" + e.name + "”?", text: "Matatanggal ang pangalan sa listahan, at made-delete din ang boto niya (kung meron na).", ok: "Remove" })) return;
+    try { await api("employees?id=eq." + e.id, { method: "DELETE", admin: true }); await loadAdmin(); } catch (er) { alert(er.message); }
+  };
+  return x;
+}
+async function quickAdd() {
+  const inp = $("#q-add"), name = inp.value.trim().replace(/\s+/g, " ");
+  if (name.length < 2) return show($("#q-msg"), "Mag-type ng pangalan muna.", "err");
+  if (aEmps.some(e => fold(e.name) === fold(name))) return show($("#q-msg"), "Nasa listahan na si “" + name + "”.", "err");
+  const b = $("#q-add-btn"); b.disabled = true;
+  try { await api("employees?on_conflict=name", { method: "POST", admin: true, prefer: "resolution=ignore-duplicates,return=minimal", body: [{ name }] }); inp.value = ""; show($("#q-msg"), "Naidagdag si “" + name + "”.", "ok"); await loadAdmin(); }
+  catch (er) { show($("#q-msg"), er.message, "err"); }
+  b.disabled = false;
 }
 function deviceLabel(ua) {
   if (!ua) return "Unknown";
