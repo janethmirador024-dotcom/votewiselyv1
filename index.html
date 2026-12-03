@@ -324,18 +324,18 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
   <header class="hero">
     <svg class="star" viewBox="0 0 120 120" aria-hidden="true"><polygon points="60.0,8.0 68.0,40.6 96.8,23.2 79.4,52.0 112.0,60.0 79.4,68.0 96.8,96.8 68.0,79.4 60.0,112.0 52.0,79.4 23.2,96.8 40.6,68.0 8.0,60.0 40.6,52.0 23.2,23.2 52.0,40.6" fill="url(#gold-g)"/><circle cx="60" cy="60" r="9" fill="#fff6e0"/><circle cx="60" cy="60" r="4" fill="#e9a23b"/></svg>
     <h1 id="h-title">Which parol is the <em>most beautiful?</em></h1>
-    <p id="h-sub">I-rank ang top 5 mong parol, i-type ang pangalan mo, at i-submit. Isang beses lang puwedeng bumoto.</p>
+    <p id="h-sub">Rank your top 5 parols, type your name, and submit. You can only vote once.</p>
     <div class="rule"><i></i></div>
   </header>
 
   <div id="vote-form">
     <section class="step">
-      <div class="step-h"><span class="n">1</span><div><h2>Rank your top 5</h2><p>Tap in order: una mong tap = <b>#1</b> (pinakamaganda), tapos #2, #3… hanggang #5. Tap ulit para tanggalin.</p></div></div>
+      <div class="step-h"><span class="n">1</span><div><h2>Rank your top 5</h2><p>Tap in order: your first tap is <b>#1</b> (the most beautiful), then #2, #3… up to #5. Tap again to remove.</p></div></div>
       <div class="rankbar" id="rankbar"></div>
       <div class="grid" id="parols" role="group" aria-label="Parols"></div>
     </section>
     <section class="step">
-      <div class="step-h"><span class="n">2</span><div><h2>Who are you?</h2><p>Search for your name and choose it. Wala sa list? I-type lang ang buong pangalan mo.</p></div></div>
+      <div class="step-h"><span class="n">2</span><div><h2>Who are you?</h2><p>Search for your name and choose it. Not on the list? Just type your full name.</p></div></div>
       <div class="panel">
         <label for="voter">Find your name</label>
         <div class="combo">
@@ -343,7 +343,7 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
           <div class="list" id="emp-list" role="listbox"></div>
         </div>
         <div id="picked"></div>
-        <p class="hint">Wala ang pangalan mo? I-type ang buong pangalan mo at piliin ang “Use …”.</p>
+        <p class="hint">Can’t find your name? Type your full name and choose “Use …”.</p>
         <button class="btn" id="submit" disabled>Submit vote</button>
         <div id="vote-msg"></div>
         <p class="small notice">One vote per person. The time of your vote and the device and IP address you used are recorded to prevent duplicate votes. Only the admin can see this, and the vote count stays hidden until the results are announced.</p>
@@ -412,7 +412,7 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
           <input type="text" id="pend-q" placeholder="Search a name" autocomplete="off">
         </div>
         <div class="addrow">
-          <input type="text" id="q-add" placeholder="Magdagdag ng pangalan (buong pangalan)" autocomplete="off" maxlength="80">
+          <input type="text" id="q-add" placeholder="Add a person (full name)" autocomplete="off" maxlength="80">
           <button type="button" class="btn sm" id="q-add-btn">+ Add</button>
         </div>
         <div id="q-msg"></div>
@@ -521,7 +521,7 @@ async function initVote() {
   if (SUPABASE_URL.includes("YOUR-PROJECT")) {
     parols = SEED.map((p, i) => ({ id: "seed" + i, name: p.name, image: p.image }));
     renderParols();
-    show($("#vote-msg"), "Preview mode: hindi pa nakakonekta sa Supabase, kaya hindi pa gagana ang pag-submit ng boto.", "err");
+    show($("#vote-msg"), "Preview mode: not connected to Supabase yet, so voting won’t work.", "err");
     return;
   }
   let settings;
@@ -532,7 +532,7 @@ async function initVote() {
   watchPublic();
 }
 function fatal(e) { show($("#vote-msg"), e.message.includes("fetch") ? "Can’t connect. Check your internet and refresh." : e.message, "err"); }
-function showDone() { $("#vote-form").classList.add("hidden"); $("#vote-done").classList.remove("hidden"); $("#h-title").innerHTML = "Vote <em>recorded</em>"; $("#h-sub").textContent = "Maraming salamat sa pakikilahok!"; }
+function showDone() { $("#vote-form").classList.add("hidden"); $("#vote-done").classList.remove("hidden"); $("#h-title").innerHTML = "Vote <em>recorded</em>"; $("#h-sub").textContent = "Thank you for taking part!"; }
 function watchPublic() {
   clearInterval(pubPoll);
   pubPoll = setInterval(async () => {
@@ -550,7 +550,7 @@ function paintRanks() {
   bar.replaceChildren();
   if (!k) return;
   const done = selRank.length === k;
-  bar.append(el("span", { className: "rk-count" + (done ? " ok" : ""), textContent: done ? "✓ Kumpleto na ang ranking mo" : "Napili: " + selRank.length + " / " + k }));
+  bar.append(el("span", { className: "rk-count" + (done ? " ok" : ""), textContent: done ? "✓ Your ranking is complete" : "Ranked: " + selRank.length + " / " + k }));
   if (selRank.length) {
     const r = el("button", { type: "button", className: "rk-reset", textContent: "Reset" });
     r.onclick = () => { selRank = []; paintRanks(); updateBtn(); };
@@ -571,7 +571,7 @@ function renderParols() {
       const i = selRank.indexOf(p.id);
       if (i >= 0) selRank.splice(i, 1);
       else if (selRank.length < rankK()) selRank.push(p.id);
-      else { show($("#vote-msg"), "Kumpleto na ang " + rankK() + " mo. Tap ang isang napili para tanggalin muna.", "err"); return; }
+      else { show($("#vote-msg"), "You’ve already ranked " + rankK() + ". Tap one to remove it first.", "err"); return; }
       $("#vote-msg").replaceChildren(); paintRanks();
     };
     const z = el("button", { className: "zoom", type: "button", textContent: "⤢" });
@@ -608,7 +608,7 @@ function setupCombo() {
     const q = fold(inp.value); list.replaceChildren();
     shown = employees.filter(e => !q || fold(e.name).includes(q)).slice(0, 60);
     const typed = inp.value.trim().replace(/\s+/g, " ");
-    if (!shown.length) list.append(el("div", { className: "none", textContent: typed ? "Wala sa listahan ang pangalan mo? Puwede mo pa ring gamitin ang tinype mo." : "No names yet. Type your full name." }));
+    if (!shown.length) list.append(el("div", { className: "none", textContent: typed ? "Not on the list? You can still use the name you typed." : "No names yet. Type your full name." }));
     shown.forEach((e, i) => {
       const d = el("div", { className: e.voted ? "voted" : "", textContent: e.name });
       if (e.voted) d.append(el("i", { textContent: "Already voted" }));
@@ -680,7 +680,7 @@ async function showPublic() {
     box.append(el("div", { className: "res" + (first ? " first" : "") }, el("div", { className: "rank", textContent: String(i + 1) }), el("img", { src: p.image, alt: p.name }), info));
     setTimeout(() => fill.style.width = Math.round(p.n / max * 100) + "%", 80 + i * 90);
   });
-  $("#res-total").textContent = total + " total " + (total === 1 ? "voter" : "voters") + " · panalo ang may pinakamaraming #1; kung tabla, ang mas mataas na total points (#1 = 5 … #5 = 1)";
+  $("#res-total").textContent = total + " total " + (total === 1 ? "voter" : "voters") + " · The parol with the most #1 votes wins; ties are broken by total points (#1 = 5 … #5 = 1)";
 }
 
 /* ======================== ADMIN ======================== */
@@ -767,7 +767,7 @@ function renderAdmin() {
   if (hasLead) {
     lb.append(el("div", { className: "lead" }, el("img", { src: top.image, alt: top.name }),
       el("div", {}, el("div", { className: "crown", textContent: "★ Leading" }), el("h3", { textContent: top.name }),
-        el("p", { textContent: counts[top.id] + (counts[top.id] === 1 ? " first-place vote" : " first-place votes") + " · " + T[top.id].points + " pts · " + Math.round(counts[top.id] / aVotes.length * 100) + "% ng lahat ng #1" }))));
+        el("p", { textContent: counts[top.id] + (counts[top.id] === 1 ? " first-place vote" : " first-place votes") + " · " + T[top.id].points + " pts · " + Math.round(counts[top.id] / aVotes.length * 100) + "% of all #1 votes" }))));
   }
   renderRoster();
   const bars = $("#bars"); bars.replaceChildren();
@@ -854,17 +854,17 @@ function renderRoster() {
 function removeBtn(e) {
   const x = el("button", { type: "button", className: "rm", textContent: "×" }); x.setAttribute("aria-label", "Remove " + e.name);
   x.onclick = async () => {
-    if (!await ask({ title: "Remove “" + e.name + "”?", text: "Matatanggal ang pangalan sa listahan, at made-delete din ang boto niya (kung meron na).", ok: "Remove" })) return;
+    if (!await ask({ title: "Remove “" + e.name + "”?", text: "The name will be removed from the list, and their vote (if any) will be deleted too.", ok: "Remove" })) return;
     try { await api("employees?id=eq." + e.id, { method: "DELETE", admin: true }); await loadAdmin(); } catch (er) { alert(er.message); }
   };
   return x;
 }
 async function quickAdd() {
   const inp = $("#q-add"), name = inp.value.trim().replace(/\s+/g, " ");
-  if (name.length < 2) return show($("#q-msg"), "Mag-type ng pangalan muna.", "err");
-  if (aEmps.some(e => fold(e.name) === fold(name))) return show($("#q-msg"), "Nasa listahan na si “" + name + "”.", "err");
+  if (name.length < 2) return show($("#q-msg"), "Type a name first.", "err");
+  if (aEmps.some(e => fold(e.name) === fold(name))) return show($("#q-msg"), "“" + name + "” is already on the list.", "err");
   const b = $("#q-add-btn"); b.disabled = true;
-  try { await api("employees?on_conflict=name", { method: "POST", admin: true, prefer: "resolution=ignore-duplicates,return=minimal", body: [{ name }] }); inp.value = ""; show($("#q-msg"), "Naidagdag si “" + name + "”.", "ok"); await loadAdmin(); }
+  try { await api("employees?on_conflict=name", { method: "POST", admin: true, prefer: "resolution=ignore-duplicates,return=minimal", body: [{ name }] }); inp.value = ""; show($("#q-msg"), "Added “" + name + "”.", "ok"); await loadAdmin(); }
   catch (er) { show($("#q-msg"), er.message, "err"); }
   b.disabled = false;
 }
