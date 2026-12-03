@@ -492,7 +492,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (t, p = {}, ...k) => { const n = document.createElement(t); Object.assign(n, p); k.forEach(x => n.append(x)); return n; };
 const show = (box, text, kind) => box.replaceChildren(el("div", { className: "msg " + kind, textContent: text }));
 const ST = { get(k){ try{return sessionStorage.getItem(k)}catch{return null} }, set(k,v){ try{sessionStorage.setItem(k,v)}catch{} }, del(k){ try{sessionStorage.removeItem(k)}catch{} } };
-const LS = { get(k){ try{return localStorage.getItem(k)}catch{return null} }, set(k,v){ try{localStorage.setItem(k,v)}catch{} } };
+const LS = { get(k){ try{return localStorage.getItem(k)}catch{return null} }, set(k,v){ try{localStorage.setItem(k,v)}catch{} }, del(k){ try{localStorage.removeItem(k)}catch{} } };
 
 let token = null; /* admin access token */
 async function api(path, { method = "GET", body, admin, prefer } = {}) {
@@ -524,6 +524,19 @@ async function getSettings(admin) {
   catch (e) { return (await api("settings?select=results_public&id=eq.1", opt))[0] || {}; }
 }
 let endedFlag = false;
+const HERO_T = $("#h-title").innerHTML, HERO_S = $("#h-sub").textContent;
+async function stillVoted() {
+  let v = null; try { v = JSON.parse(LS.get("parol_voter") || "null"); } catch {}
+  if (!v) return true;
+  try { return (await api("rpc/vote_exists", { method: "POST", body: { p_employee: v.id || null, p_name: v.name } })) !== false; } catch { return true; }
+}
+function forgetVote() { LS.del("parol_voted"); LS.del("parol_voter"); }
+function showForm() {
+  $("#vote-done").classList.add("hidden"); $("#vote-closed").classList.add("hidden"); $("#vote-form").classList.remove("hidden");
+  $("#h-title").innerHTML = HERO_T; $("#h-sub").textContent = HERO_S;
+  selEmp = null; $("#picked").replaceChildren(); $("#voter").classList.remove("hidden"); $("#vote-msg").replaceChildren();
+  renderParols();
+}
 const votedHere = () => LS.get("parol_voted") === "1";
 const RANK_MAX = 5;
 const rankOf = v => Array.isArray(v.ranking) && v.ranking.length ? v.ranking : (v.parol_id ? [v.parol_id] : []);
@@ -548,6 +561,7 @@ async function initVote() {
   try { [parols, employees] = await Promise.all([api("parols?select=id,name,image&order=sort.asc,created_at.asc"), api("rpc/get_employees", { method: "POST", body: {} })]); } catch (e) { return fatal(e); }
   renderParols(); setupCombo();
   endedFlag = !!settings.voting_closed;
+  if (votedHere() && !await stillVoted()) forgetVote();
   if (endedFlag) showClosed(); else if (votedHere()) showDone();
   watchPublic();
 }
@@ -555,7 +569,7 @@ function fatal(e) { show($("#vote-msg"), e.message.includes("fetch") ? "Can’t 
 function showClosed() {
   $("#vote-form").classList.add("hidden");
   if (votedHere()) { showDone(); return; }
-  $("#vote-closed").classList.remove("hidden"); $("#h-title").innerHTML = "Voting has <em>ended</em>"; $("#h-sub").textContent = "The final results are coming soon.";
+  $("#vote-done").classList.add("hidden"); $("#vote-closed").classList.remove("hidden"); $("#h-title").innerHTML = "Voting has <em>ended</em>"; $("#h-sub").textContent = "The final results are coming soon.";
 }
 async function loadLive() {
   let rows;
@@ -579,6 +593,7 @@ function watchPublic() {
     try {
       const s = await getSettings();
       if (s.results_public) return showPublic();
+      if (votedHere() && !await stillVoted()) { forgetVote(); if (endedFlag || s.voting_closed) { endedFlag = !!s.voting_closed; showClosed(); } else showForm(); return; }
       if (s.voting_closed && !endedFlag) { endedFlag = true; showClosed(); }
       else if (!s.voting_closed && endedFlag) return location.reload();
       if (!$("#vote-done").classList.contains("hidden")) loadLive();
@@ -690,7 +705,7 @@ $("#submit").onclick = async () => {
     await api("votes", { method: "POST", prefer: "return=minimal", body: selEmp.custom
         ? { parol_id: selRank[0], ranking: selRank, employee_id: null, voter_name: selEmp.name.slice(0, 80), device_id: LS.get("parol_device") || null }
         : { parol_id: selRank[0], ranking: selRank, employee_id: selEmp.id, device_id: LS.get("parol_device") || null } });
-    LS.set("parol_voted", "1"); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
+    LS.set("parol_voted", "1"); LS.set("parol_voter", JSON.stringify({ id: selEmp.id || null, name: selEmp.name })); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
     btn.textContent = "Submit vote";
     if (e.code === "23505") { show($("#vote-msg"), selEmp.name + " has already voted. Each person can vote only once.", "err"); await refreshEmployees(); selEmp = null; $("#picked").replaceChildren(); $("#voter").classList.remove("hidden"); }
