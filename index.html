@@ -658,7 +658,7 @@ function setupCombo() {
   const inp = $("#voter"), list = $("#emp-list"); let act = -1, shown = [];
   const close = () => { list.classList.remove("open"); inp.setAttribute("aria-expanded", "false"); act = -1; };
   function choose(e) {
-    if (e.voted) { show($("#vote-msg"), e.name + " has already voted. Each person can vote only once.", "err"); return; }
+    if (e.voted) { close(); inp.value = ""; LS.set("parol_voted", "1"); LS.set("parol_voter", JSON.stringify({ id: e.id || null, name: e.name })); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" }); return; }
     selEmp = e; inp.value = ""; $("#vote-msg").replaceChildren(); close(); inp.classList.add("hidden");
     const box = $("#picked"); box.replaceChildren();
     const x = el("button", { type: "button", textContent: "Change" });
@@ -672,7 +672,7 @@ function setupCombo() {
     if (!shown.length) list.append(el("div", { className: "none", textContent: typed ? "Not on the list? You can still use the name you typed." : "No names yet. Type your full name." }));
     shown.forEach((e, i) => {
       const d = el("div", { className: e.voted ? "voted" : "", textContent: e.name });
-      if (e.voted) d.append(el("i", { textContent: "Already voted" }));
+      if (e.voted) d.append(el("i", { textContent: "Voted · view standings" }));
       d.onmousedown = ev => { ev.preventDefault(); choose(e); };
       list.append(d);
     });
@@ -708,7 +708,7 @@ $("#submit").onclick = async () => {
     LS.set("parol_voted", "1"); LS.set("parol_voter", JSON.stringify({ id: selEmp.id || null, name: selEmp.name })); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
     btn.textContent = "Submit vote";
-    if (e.code === "23505") { show($("#vote-msg"), selEmp.name + " has already voted. Each person can vote only once.", "err"); await refreshEmployees(); selEmp = null; $("#picked").replaceChildren(); $("#voter").classList.remove("hidden"); }
+    if (e.code === "23505") { LS.set("parol_voted", "1"); LS.set("parol_voter", JSON.stringify({ id: selEmp.id || null, name: selEmp.name })); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" }); }
     else if (e.status === 401 || e.status === 403) { show($("#vote-msg"), "Voting is closed.", "err"); endedFlag = true; showClosed(); }
     else show($("#vote-msg"), e.message, "err");
     updateBtn();
