@@ -226,6 +226,8 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
 /* name combo */
 .list div.voted{color:#9a8a97;cursor:not-allowed;display:flex;justify-content:space-between;gap:10px;align-items:center}
 .list div.voted:hover{background:none}
+.card.live{text-align:left;max-width:560px;margin:26px auto 8px}
+.done .card.live .nm{white-space:normal}
 .addrow{display:flex;gap:10px;margin:0 0 16px}
 .addrow input{flex:1;min-width:0;min-height:44px;padding:8px 14px;font-size:16px;border-radius:999px}
 .addrow .btn{white-space:nowrap}
@@ -346,16 +348,22 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
         <p class="hint">Can’t find your name? Type your full name and choose “Use …”.</p>
         <button class="btn" id="submit" disabled>Submit vote</button>
         <div id="vote-msg"></div>
-        <p class="small notice">One vote per person. The time of your vote and the device and IP address you used are recorded to prevent duplicate votes. Only the admin can see this, and the vote count stays hidden until the results are announced.</p>
+        <p class="small notice">One vote per person. The time of your vote and the device and IP address you used are recorded to prevent duplicate votes. Only the admin can see this, After you vote, you can see the live standings. The final results are announced by the admin.</p>
       </div>
     </section>
+  </div>
+
+  <div id="vote-closed" class="done hidden">
+    <h2>Voting has ended</h2>
+    <p>Thank you for your interest. The final results will appear on this page once the admin announces them.</p>
   </div>
 
   <div id="vote-done" class="done hidden">
     <svg class="star" viewBox="0 0 120 120" aria-hidden="true"><polygon points="60.0,8.0 68.0,40.6 96.8,23.2 79.4,52.0 112.0,60.0 79.4,68.0 96.8,96.8 68.0,79.4 60.0,112.0 52.0,79.4 23.2,96.8 40.6,68.0 8.0,60.0 40.6,52.0 23.2,23.2 52.0,40.6" fill="url(#gold-g)"/><circle cx="60" cy="60" r="9" fill="#fff6e0"/><circle cx="60" cy="60" r="4" fill="#e9a23b"/></svg>
     <h2>Thank you for voting!</h2>
-    <p>Your vote has been recorded. The results will appear on this same page once the admin announces them.</p>
-    <span class="pill" id="wait-note">Waiting for the results&hellip;</span>
+    <p id="done-p">Your vote has been recorded. Here are the current standings. They update automatically.</p>
+    <div class="card live hidden" id="live"><h3>Current standings</h3><div class="bars" id="live-list"></div><p class="small" id="live-note"></p></div>
+    <span class="pill" id="wait-note">The final results will appear here once the admin announces them.</span>
   </div>
 
   <div id="results-public" class="hidden">
@@ -392,6 +400,10 @@ td .pp img{width:30px;aspect-ratio:3/4;object-fit:cover;border-radius:4px}
     </div>
 
     <section data-pane="results">
+      <div class="pubbar">
+        <div><b>Voting <span class="badge on" id="vote-badge">Open</span></b><span id="vote-note">Voters can submit their rankings.</span></div>
+        <button class="btn sm danger" id="end-btn">End voting</button>
+      </div>
       <div class="pubbar">
         <div><b>Public results <span class="badge off" id="pub-badge">Hidden</span></b><span id="pub-note">Voters can’t see anything yet.</span></div>
         <button class="btn sm" id="pub-btn">Show results to everyone</button>
@@ -506,6 +518,12 @@ addEventListener("hashchange", route);
 
 /* ======================== VOTING ======================== */
 let parols = [], employees = [], selRank = [], selEmp = null, pubPoll = null;
+async function getSettings(admin) {
+  const opt = admin ? { admin: true } : {};
+  try { return (await api("settings?select=results_public,voting_closed&id=eq.1", opt))[0] || {}; }
+  catch (e) { return (await api("settings?select=results_public&id=eq.1", opt))[0] || {}; }
+}
+let endedFlag = false;
 const votedHere = () => LS.get("parol_voted") === "1";
 const RANK_MAX = 5;
 const rankOf = v => Array.isArray(v.ranking) && v.ranking.length ? v.ranking : (v.parol_id ? [v.parol_id] : []);
@@ -525,18 +543,46 @@ async function initVote() {
     return;
   }
   let settings;
-  try { settings = (await api("settings?select=results_public&id=eq.1"))[0]; } catch (e) { return fatal(e); }
+  try { settings = await getSettings(); } catch (e) { return fatal(e); }
   if (settings && settings.results_public) return showPublic();
   try { [parols, employees] = await Promise.all([api("parols?select=id,name,image&order=sort.asc,created_at.asc"), api("rpc/get_employees", { method: "POST", body: {} })]); } catch (e) { return fatal(e); }
   renderParols(); setupCombo();
+  endedFlag = !!settings.voting_closed;
+  if (endedFlag) showClosed(); else if (votedHere()) showDone();
   watchPublic();
 }
 function fatal(e) { show($("#vote-msg"), e.message.includes("fetch") ? "Can’t connect. Check your internet and refresh." : e.message, "err"); }
-function showDone() { $("#vote-form").classList.add("hidden"); $("#vote-done").classList.remove("hidden"); $("#h-title").innerHTML = "Vote <em>recorded</em>"; $("#h-sub").textContent = "Thank you for taking part!"; }
+function showClosed() {
+  $("#vote-form").classList.add("hidden");
+  if (votedHere()) { showDone(); return; }
+  $("#vote-closed").classList.remove("hidden"); $("#h-title").innerHTML = "Voting has <em>ended</em>"; $("#h-sub").textContent = "The final results are coming soon.";
+}
+async function loadLive() {
+  let rows;
+  try { try { rows = await api("rpc/get_results_ranked", { method: "POST", body: {} }); } catch (e) { rows = await api("rpc/get_results", { method: "POST", body: {} }); } } catch { return; }
+  const c = Object.fromEntries(rows.map(r => [r.parol_id, { n: Number(r.first_votes ?? r.total ?? 0), s: Number(r.second_votes || 0), pts: r.points == null ? null : Number(r.points) }]));
+  const list = parols.map(p => { const x = c[p.id] || { n: 0, s: 0, pts: null }; return { ...p, n: x.n, s: x.s, pts: x.pts }; })
+    .sort((a, b) => (b.n - a.n) || ((b.pts || 0) - (a.pts || 0)) || (b.s - a.s) || a.name.localeCompare(b.name));
+  const max = Math.max(1, ...list.map(p => p.n)), box = $("#live-list"); box.replaceChildren();
+  list.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(p.n / max * 100) + "%";
+    box.append(el("div", { className: "rank-row" }, el("div", { className: "r", textContent: String(i + 1) }), el("img", { src: p.image, alt: "" }),
+      el("div", {}, el("div", { className: "nm", textContent: p.name + (p.pts == null ? "" : " · " + p.pts + " pts") }), el("div", { className: "track" }, f)), el("b", { textContent: String(p.n) }))); });
+  $("#live-note").textContent = "Bars show #1 votes. The parol with the most #1 votes leads; ties are broken by total points.";
+  $("#live").classList.remove("hidden");
+}
+function showDone() { $("#vote-form").classList.add("hidden"); $("#vote-done").classList.remove("hidden"); $("#h-title").innerHTML = "Vote <em>recorded</em>"; $("#h-sub").textContent = "Thank you for taking part!"; $("#vote-closed").classList.add("hidden");
+  if (endedFlag) { $("#done-p").textContent = "Your vote has been recorded and voting has ended. Here are the standings."; $("#wait-note").textContent = "Waiting for the final results…"; }
+  loadLive(); }
 function watchPublic() {
   clearInterval(pubPoll);
   pubPoll = setInterval(async () => {
-    try { const s = (await api("settings?select=results_public&id=eq.1"))[0]; if (s && s.results_public) showPublic(); } catch {}
+    try {
+      const s = await getSettings();
+      if (s.results_public) return showPublic();
+      if (s.voting_closed && !endedFlag) { endedFlag = true; showClosed(); }
+      else if (!s.voting_closed && endedFlag) return location.reload();
+      if (!$("#vote-done").classList.contains("hidden")) loadLive();
+    } catch {}
   }, 8000);
 }
 const rankK = () => Math.min(RANK_MAX, parols.length);
@@ -644,11 +690,11 @@ $("#submit").onclick = async () => {
     await api("votes", { method: "POST", prefer: "return=minimal", body: selEmp.custom
         ? { parol_id: selRank[0], ranking: selRank, employee_id: null, voter_name: selEmp.name.slice(0, 80), device_id: LS.get("parol_device") || null }
         : { parol_id: selRank[0], ranking: selRank, employee_id: selEmp.id, device_id: LS.get("parol_device") || null } });
-    showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
+    LS.set("parol_voted", "1"); showDone(); watchPublic(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
     btn.textContent = "Submit vote";
     if (e.code === "23505") { show($("#vote-msg"), selEmp.name + " has already voted. Each person can vote only once.", "err"); await refreshEmployees(); selEmp = null; $("#picked").replaceChildren(); $("#voter").classList.remove("hidden"); }
-    else if (e.status === 401 || e.status === 403) show($("#vote-msg"), "Voting is closed.", "err");
+    else if (e.status === 401 || e.status === 403) { show($("#vote-msg"), "Voting is closed.", "err"); endedFlag = true; showClosed(); }
     else show($("#vote-msg"), e.message, "err");
     updateBtn();
   }
@@ -684,7 +730,7 @@ async function showPublic() {
 }
 
 /* ======================== ADMIN ======================== */
-let adminInit = false, aParols = [], aVotes = [], aEmps = [], isPublic = false;
+let votingClosed = false, adminInit = false, aParols = [], aVotes = [], aEmps = [], isPublic = false;
 function initAdmin() {
   if (!adminInit) {
     adminInit = true;
@@ -697,7 +743,7 @@ function initAdmin() {
       $$("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== b.dataset.tab));
     });
     $("#refresh").onclick = loadAdmin; $$(".xl-btn").forEach(b => b.onclick = () => exportExcel(b));
-    $("#p-add").onclick = addParol; $("#seed-btn").onclick = seed; $("#pub-btn").onclick = togglePublic; $("#reset-btn").onclick = resetVotes; $("#seg-pend").onclick = () => { rosterSeg = "pend"; renderRoster(); }; $("#seg-done").onclick = () => { rosterSeg = "done"; renderRoster(); }; $("#pend-q").oninput = renderRoster; $("#q-add-btn").onclick = quickAdd; $("#q-add").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); quickAdd(); } }); $("#e-add").onclick = addEmps;
+    $("#p-add").onclick = addParol; $("#seed-btn").onclick = seed; $("#pub-btn").onclick = togglePublic; $("#end-btn").onclick = toggleVoting; $("#reset-btn").onclick = resetVotes; $("#seg-pend").onclick = () => { rosterSeg = "pend"; renderRoster(); }; $("#seg-done").onclick = () => { rosterSeg = "done"; renderRoster(); }; $("#pend-q").oninput = renderRoster; $("#q-add-btn").onclick = quickAdd; $("#q-add").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); quickAdd(); } }); $("#e-add").onclick = addEmps;
   }
   const saved = ST.get("parol_token");
   if (saved && !token) { token = saved; enter(true); }
@@ -729,12 +775,12 @@ async function loadAdmin() {
     api("parols?select=id,name,sort&order=sort.asc,created_at.asc", { admin: true }),
     api("votes?select=id,parol_id,ranking,voter_name,employee_id,created_at,ip,user_agent,device_id&order=created_at.desc", { admin: true })
       .catch(() => api("votes?select=id,parol_id,voter_name,employee_id,created_at,ip,user_agent,device_id&order=created_at.desc", { admin: true })),
-    api("settings?select=results_public&id=eq.1", { admin: true }),
+    getSettings(true).then(x => [x]),
     api("employees?select=id,name&order=name.asc", { admin: true }),
     api("rpc/is_admin", { method: "POST", body: {}, admin: true })
   ]);
   if (adm !== true) throw new Error("This account is not the admin.");
-  aParols = p.map(x => ({ ...x, image: imgCache[x.id] || BLANK })); aVotes = v; aEmps = em; isPublic = !!(s[0] && s[0].results_public);
+  aParols = p.map(x => ({ ...x, image: imgCache[x.id] || BLANK })); aVotes = v; aEmps = em; isPublic = !!(s[0] && s[0].results_public); votingClosed = !!(s[0] && s[0].voting_closed);
   renderAdmin();
   loadImages();
 }
@@ -755,6 +801,9 @@ function renderAdmin() {
   $("#pub-note").textContent = isPublic ? "Everyone on the voting link can see the results now." : "Voters can’t see anything yet. Click the button when voting is done.";
   $("#pub-btn").textContent = isPublic ? "Hide results again" : "Show results to everyone";
   $("#pub-btn").classList.toggle("ghost", isPublic);
+  $("#vote-badge").textContent = votingClosed ? "Ended" : "Open"; $("#vote-badge").className = "badge " + (votingClosed ? "off" : "on");
+  $("#vote-note").textContent = votingClosed ? "No one can vote anymore. Voters who already voted can still see the standings." : "Voters can submit their rankings.";
+  $("#end-btn").textContent = votingClosed ? "Reopen voting" : "End voting"; $("#end-btn").classList.toggle("danger", !votingClosed); $("#end-btn").classList.toggle("ghost", votingClosed);
 
   const byId = id => aParols.find(p => p.id === id) || { name: "(deleted)", image: "" };
   const T = tally(aParols, aVotes), counts = Object.fromEntries(aParols.map(p => [p.id, T[p.id].first]));
@@ -813,6 +862,13 @@ function renderAdmin() {
     x.onclick = async () => { if (!await ask({ title: "Delete “" + e.name + "”?", text: "The name will be removed from the search box, and their vote (if any) will be deleted." })) return; try { await api("employees?id=eq." + e.id, { method: "DELETE", admin: true }); await loadAdmin(); } catch (er) { alert(er.message); } };
     el2.append(el("span", { className: "chip" }, e.name, x));
   });
+}
+async function toggleVoting() {
+  const next = !votingClosed;
+  if (!await ask(next
+    ? { title: "End voting?", text: "No one will be able to vote anymore. Voters who already voted can still see the standings.", ok: "End voting" }
+    : { title: "Reopen voting?", text: "People who haven’t voted yet will be able to vote again.", ok: "Reopen" })) return;
+  try { await api("settings?id=eq.1", { method: "PATCH", admin: true, prefer: "return=minimal", body: { voting_closed: next } }); await loadAdmin(); } catch (e) { alert(e.message); }
 }
 async function togglePublic() {
   const next = !isPublic;
