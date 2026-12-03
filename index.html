@@ -555,7 +555,8 @@ function tally(plist, votes) {
   votes.forEach(v => rankOf(v).slice(0, RANK_MAX).forEach((id, i) => { const x = t[id]; if (!x) return; if (i === 0) x.first++; if (i === 1) x.second++; x.points += RANK_MAX - i; }));
   return t;
 }
-const byTally = t => (a, b) => (t[b.id].first - t[a.id].first) || (t[b.id].points - t[a.id].points) || (t[b.id].second - t[a.id].second) || a.name.localeCompare(b.name);
+const sc = p => p.pts == null ? p.n : p.pts;
+const byTally = t => (a, b) => (t[b.id].points - t[a.id].points) || (t[b.id].first - t[a.id].first) || (t[b.id].second - t[a.id].second) || a.name.localeCompare(b.name);
 const normName = n => n.trim().replace(/\s+/g, " ").toLowerCase();
 
 async function initVote() {
@@ -587,12 +588,12 @@ async function loadLive() {
   try { try { rows = await api("rpc/get_results_ranked", { method: "POST", body: {} }); } catch (e) { rows = await api("rpc/get_results", { method: "POST", body: {} }); } } catch { return; }
   const c = Object.fromEntries(rows.map(r => [r.parol_id, { n: Number(r.first_votes ?? r.total ?? 0), s: Number(r.second_votes || 0), pts: r.points == null ? null : Number(r.points) }]));
   const list = parols.map(p => { const x = c[p.id] || { n: 0, s: 0, pts: null }; return { ...p, n: x.n, s: x.s, pts: x.pts }; })
-    .sort((a, b) => (b.n - a.n) || ((b.pts || 0) - (a.pts || 0)) || (b.s - a.s) || a.name.localeCompare(b.name));
-  const max = Math.max(1, ...list.map(p => p.n)), box = $("#live-list"); box.replaceChildren();
-  list.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(p.n / max * 100) + "%";
+    .sort((a, b) => (sc(b) - sc(a)) || (b.n - a.n) || (b.s - a.s) || a.name.localeCompare(b.name));
+  const max = Math.max(1, ...list.map(sc)), box = $("#live-list"); box.replaceChildren();
+  list.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(sc(p) / max * 100) + "%";
     box.append(el("div", { className: "rank-row" }, el("div", { className: "r", textContent: String(i + 1) }), el("img", { src: p.image, alt: "" }),
-      el("div", {}, el("div", { className: "nm", textContent: p.name + (p.pts == null ? "" : " · " + p.pts + " pts") }), el("div", { className: "track" }, f)), el("b", { textContent: String(p.n) }))); });
-  $("#live-note").textContent = "Bars show #1 votes. The parol with the most #1 votes leads; ties are broken by total points.";
+      el("div", {}, el("div", { className: "nm", textContent: p.name + " · " + p.n + " first-place" }), el("div", { className: "track" }, f)), el("b", { textContent: String(sc(p)) }))); });
+  $("#live-note").textContent = "Ranked by total points (#1 = 5, #2 = 4, #3 = 3, #4 = 2, #5 = 1). Ties go to the parol with more #1 votes.";
   $("#live").classList.remove("hidden");
 }
 function showDone() { $("#vote-form").classList.add("hidden"); $("#vote-done").classList.remove("hidden"); $("#h-title").innerHTML = "Vote <em>recorded</em>"; $("#h-sub").textContent = "Thank you for taking part!"; $("#vote-closed").classList.add("hidden");
@@ -739,20 +740,20 @@ async function showPublic() {
   $("#h-title").innerHTML = "The <em>results</em> are in"; $("#h-sub").textContent = "Thank you to everyone who voted. Here are the most beautiful parols.";
   const cnt = Object.fromEntries(rows.map(r => [r.parol_id, { n: Number(r.first_votes ?? r.total ?? 0), s: Number(r.second_votes || 0), pts: r.points == null ? null : Number(r.points) }]));
   const sorted = list.map(p => { const c = cnt[p.id] || { n: 0, s: 0, pts: null }; return { ...p, n: c.n, s: c.s, pts: c.pts }; })
-    .sort((a, b) => (b.n - a.n) || ((b.pts || 0) - (a.pts || 0)) || (b.s - a.s) || a.name.localeCompare(b.name));
-  const total = sorted.reduce((s, p) => s + p.n, 0), max = Math.max(1, ...sorted.map(p => p.n));
+    .sort((a, b) => (sc(b) - sc(a)) || (b.n - a.n) || (b.s - a.s) || a.name.localeCompare(b.name));
+  const total = sorted.reduce((s, p) => s + p.n, 0), max = Math.max(1, ...sorted.map(sc));
   const box = $("#podium"); box.replaceChildren();
   sorted.forEach((p, i) => {
-    const first = i === 0 && p.n > 0;
+    const first = i === 0 && sc(p) > 0;
     const info = el("div", {});
     if (first) info.append(el("div", { className: "crown", textContent: "★ Winner" }));
-    const pts = el("div", { className: "pts" }, el("b", { textContent: String(p.n) }), p.n === 1 ? "first-place vote" : "first-place votes", p.pts == null ? "" : " · " + p.pts + " pts");
+    const pts = el("div", { className: "pts" }, el("b", { textContent: String(sc(p)) }), p.pts == null ? (p.n === 1 ? "first-place vote" : "first-place votes") : "points · " + p.n + (p.n === 1 ? " first-place vote" : " first-place votes"));
     const fill = el("div", { className: "fill" }); fill.style.width = "0%";
     info.append(el("h3", { textContent: p.name }), el("div", { className: "track" }, fill), pts);
     box.append(el("div", { className: "res" + (first ? " first" : "") }, el("div", { className: "rank", textContent: String(i + 1) }), el("img", { src: p.image, alt: p.name }), info));
-    setTimeout(() => fill.style.width = Math.round(p.n / max * 100) + "%", 80 + i * 90);
+    setTimeout(() => fill.style.width = Math.round(sc(p) / max * 100) + "%", 80 + i * 90);
   });
-  $("#res-total").textContent = total + " total " + (total === 1 ? "voter" : "voters") + " · The parol with the most #1 votes wins; ties are broken by total points (#1 = 5 … #5 = 1)";
+  $("#res-total").textContent = total + " total " + (total === 1 ? "voter" : "voters") + " · The parol with the most total points wins (#1 = 5 … #5 = 1); ties go to the one with more #1 votes";
 }
 
 /* ======================== ADMIN ======================== */
@@ -833,23 +834,23 @@ function renderAdmin() {
 
   const byId = id => aParols.find(p => p.id === id) || { name: "(deleted)", image: "" };
   const T = tally(aParols, aVotes), counts = Object.fromEntries(aParols.map(p => [p.id, T[p.id].first]));
-  const sorted = [...aParols].sort(byTally(T)), max = Math.max(1, ...Object.values(counts));
+  const sorted = [...aParols].sort(byTally(T)), max = Math.max(1, ...aParols.map(p => T[p.id].points));
   const orderText = v => rankOf(v).map((id, i) => (i + 1) + ". " + byId(id).name).join("  ·  ");
   $("#k-total").textContent = String(aVotes.length); $("#k-parols").textContent = String(aParols.length);
-  const top = sorted[0], hasLead = top && counts[top.id] > 0;
+  const top = sorted[0], hasLead = top && T[top.id].points > 0;
   $("#k-lead").textContent = hasLead ? top.name : "—";
   const lb = $("#lead-box"); lb.replaceChildren();
   if (hasLead) {
     lb.append(el("div", { className: "lead" }, el("img", { src: top.image, alt: top.name }),
       el("div", {}, el("div", { className: "crown", textContent: "★ Leading" }), el("h3", { textContent: top.name }),
-        el("p", { textContent: counts[top.id] + (counts[top.id] === 1 ? " first-place vote" : " first-place votes") + " · " + T[top.id].points + " pts · " + Math.round(counts[top.id] / aVotes.length * 100) + "% of all #1 votes" }))));
+        el("p", { textContent: T[top.id].points + " pts · " + counts[top.id] + (counts[top.id] === 1 ? " first-place vote" : " first-place votes") }))));
   }
   renderRoster();
   const bars = $("#bars"); bars.replaceChildren();
   if (!sorted.length) bars.append(el("p", { className: "empty", textContent: "No parols yet." }));
-  sorted.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(counts[p.id] / max * 100) + "%";
+  sorted.forEach((p, i) => { const f = el("div", { className: "fill" }); f.style.width = Math.round(T[p.id].points / max * 100) + "%";
     bars.append(el("div", { className: "rank-row" }, el("div", { className: "r", textContent: String(i + 1) }), el("img", { src: p.image, alt: "" }),
-      el("div", {}, el("div", { className: "nm", textContent: p.name + " · " + T[p.id].points + " pts" }), el("div", { className: "track" }, f)), el("b", { textContent: String(counts[p.id]) }))); });
+      el("div", {}, el("div", { className: "nm", textContent: p.name + " · " + counts[p.id] + " first-place" }), el("div", { className: "track" }, f)), el("b", { textContent: String(T[p.id].points) }))); });
 
   const tb = $("#vote-rows"); tb.replaceChildren();
   if (!aVotes.length) tb.append(el("tr", {}, el("td", { colSpan: 6, textContent: "No votes yet." })));
@@ -1050,7 +1051,7 @@ async function exportExcel(btn) {
     kpi(6, "Results shown to voters", isPublic ? "Yes" : "Not yet");
     head(r, 8, ["Rank", "Picture", "Parol", "1st place votes", "Points"]);
     ranked.forEach((p, i) => {
-      const row = 9 + i, first = i === 0 && counts[p.id] > 0, rw = r.getRow(row); rw.height = 76;
+      const row = 9 + i, first = i === 0 && T[p.id].points > 0, rw = r.getRow(row); rw.height = 76;
       r.getCell(row, 1).value = i + 1; r.getCell(row, 3).value = p.name; r.getCell(row, 4).value = counts[p.id]; r.getCell(row, 5).value = T[p.id].points;
       r.getCell(row, 5).numFmt = "0";
       for (let c = 1; c <= 5; c++) { const x = r.getCell(row, c);
